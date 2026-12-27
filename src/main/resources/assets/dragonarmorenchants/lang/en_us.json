@@ -1,0 +1,18 @@
+{
+  "dragonarmorenchants.configuration.title": "Dragon Armor Enchantments",
+  "dragonarmorenchants.configuration.section.dragonarmorenchants.server.toml": "Server Settings",
+  "dragonarmorenchants.configuration.section.dragonarmorenchants.server.toml.title": "Dragon Armor Enchantments: Server Settings",
+  "dragonarmorenchants.configuration.thorns_damage_multiplier": "Thorns Damage",
+  "dragonarmorenchants.configuration.thorns_damage_multiplier.tooltip": "Thorns damage from dragon armor, as a share of vanilla's. 0 turns it off.",
+  "dragonarmorenchants.configuration.thorns_slots": "Thorns Pieces",
+  "dragonarmorenchants.configuration.thorns_slots.tooltip": "Which pieces Thorns goes on and works on.",
+  "dragonarmorenchants.configuration.global_xp_cost_multiplier": "XP Cost",
+  "dragonarmorenchants.configuration.global_xp_cost_multiplier.tooltip": "Scales every cost. A fully enchanted piece costs 39 levels at 1.0; above that, one book holding everything can be \"Too Expensive!\".",
+  "dragonarmorenchants.configuration.metal_tier_discount_enabled": "Soft Metal Discount",
+  "dragonarmorenchants.configuration.metal_tier_discount_enabled.tooltip": "Copper, iron, silver and gold armor costs 0.75x: about 29 levels for a full piece.",
+  "dragonarmorenchants.configuration.specialized_protection_discount": "Specialized Protection Discount",
+  "dragonarmorenchants.configuration.specialized_protection_discount.tooltip": "Levels off each rank of Fire, Blast and Projectile Protection. A rank never goes below 1.",
+  "dragonarmorenchants.configuration.enabled_enchantments": "Enchantments",
+  "dragonarmorenchants.configuration.enabled_enchantments.tooltip": "Which enchantments dragon armor takes. One that's off can't be added, and does nothing on armor that already has it.",
+  "dragonarmorenchants.configuration.enabled_enchantments.button": "Edit"
+}
