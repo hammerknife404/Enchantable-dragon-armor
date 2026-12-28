@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="dragonarmorenchants_gametest"
+version="0"
+displayName="Dragon Armor Enchantments: game tests"
+
+[[dependencies.dragonarmorenchants_gametest]]
+    modId="dragonarmorenchants"
+    type="required"
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="BOTH"
