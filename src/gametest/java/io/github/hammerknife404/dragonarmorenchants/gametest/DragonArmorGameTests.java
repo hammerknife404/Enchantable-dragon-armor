@@ -11,6 +11,7 @@ import io.github.hammerknife404.dragonarmorenchants.DragonArmorMatcher;
 import io.github.hammerknife404.dragonarmorenchants.EnchantRules.Ench;
 import io.github.hammerknife404.dragonarmorenchants.EnchantRules.Piece;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -20,6 +21,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageSources;
@@ -28,6 +30,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.IronGolem;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.inventory.AnvilMenu;
@@ -40,8 +43,10 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -452,6 +457,125 @@ public final class DragonArmorGameTests {
         loaded.load(tag);
         for (EquipmentSlot slot : SLOTS)
             helper.assertTrue(ItemStack.matches(dragon.getItemBySlot(slot), loaded.getItemBySlot(slot)), slot + " after a reload");
+        helper.succeed();
+    }
+
+    // --- armor on death ---
+
+    /** A dragon in enchanted, named armor, 60 days old unless told otherwise. */
+    private static DragonBaseEntity armored(GameTestHelper helper, EntityType<?> type, int age, boolean tame) {
+        DragonBaseEntity dragon = (DragonBaseEntity) helper.spawn(type, CENTER);
+        dragon.setNoAi(true);
+        dragon.setAgeInDays(age);
+        if (tame) dragon.tame(helper.makeMockPlayer(GameType.SURVIVAL));
+        wearSet(helper, dragon, lvl(Enchantments.PROTECTION, 4), lvl(Enchantments.THORNS, 3));
+        for (EquipmentSlot slot : SLOTS)
+            dragon.getItemBySlot(slot).set(DataComponents.CUSTOM_NAME, Component.literal("Old " + slot.getName()));
+        return dragon;
+    }
+
+    private static List<ItemStack> worn(DragonBaseEntity dragon) {
+        return Arrays.stream(SLOTS).map(slot -> dragon.getItemBySlot(slot).copy()).filter(stack -> !stack.isEmpty()).toList();
+    }
+
+    /** The dragon armor lying around; it's picked up, for the next dragon. */
+    private static List<ItemStack> collectArmor(DragonBaseEntity dragon) {
+        List<ItemStack> found = new ArrayList<>();
+        for (ItemEntity item : dragon.level().getEntitiesOfClass(ItemEntity.class, new AABB(dragon.position(), dragon.position()).inflate(6)))
+            if (item.getItem().getItem() instanceof DragonArmorItem) {
+                found.add(item.getItem().copy());
+                item.discard();
+            }
+        return found;
+    }
+
+    /** Runs a dragon's own ticks, with the event after each, as the level does. */
+    private static void tick(DragonBaseEntity dragon, int ticks) {
+        for (int i = 0; i < ticks && !dragon.isRemoved(); i++) {
+            dragon.tick();
+            EventHooks.fireEntityTickPost(dragon);
+        }
+    }
+
+    private static void assertDropped(GameTestHelper helper, List<ItemStack> expected, DragonBaseEntity dragon, String what) {
+        List<ItemStack> dropped = collectArmor(dragon);
+        helper.assertTrue(dropped.size() == expected.size(), what + " dropped " + dropped.size() + " pieces, not " + expected.size());
+        for (ItemStack stack : expected)
+            helper.assertTrue(dropped.stream().anyMatch(drop -> ItemStack.matches(drop, stack)), what + " didn't drop " + stack + " as it was");
+        helper.assertTrue(worn(dragon).isEmpty(), what + "'s corpse still wears armor");
+    }
+
+    /** Every kind of dragon in the game (an addon's too, when one is loaded), whatever kills it. */
+    @GameTest(template = EMPTY)
+    public static void tamedDragonsDropTheirArmor(GameTestHelper helper) {
+        DamageSources sources = helper.getLevel().damageSources();
+        // A player's kill of a grown dragon can also drop a piece vanilla's way: still one of each.
+        List<DamageSource> causes = List.of(sources.generic(), sources.playerAttack(helper.makeMockPlayer(GameType.SURVIVAL)));
+        List<String> checked = new ArrayList<>();
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            if (!(type.create(helper.getLevel()) instanceof DragonBaseEntity)) continue;
+            checked.add(EntityType.getKey(type).toString());
+            for (int age : new int[] {1, 60, 110})
+                for (DamageSource cause : causes) {
+                    String what = EntityType.getKey(type) + ", " + age + " days, " + cause.getMsgId();
+                    DragonBaseEntity dragon = armored(helper, type, age, true);
+                    List<ItemStack> armor = worn(dragon);
+                    tick(dragon, 2);
+                    helper.assertTrue(collectArmor(dragon).isEmpty(), what + " dropped armor alive");
+                    dragon.hurt(cause, 1.0E7F);
+                    helper.assertTrue(dragon.isDeadOrDying(), what + " survived");
+                    tick(dragon, 5);
+                    assertDropped(helper, armor, dragon, what);
+                    dragon.discard();
+                }
+        }
+        helper.assertTrue(checked.size() >= 3, "only found " + checked);
+        System.out.println("[gametest] armor drops checked on " + checked);
+        helper.succeed();
+    }
+
+    /** Through the level's own ticks, not the test's. */
+    @GameTest(template = EMPTY)
+    public static void armorDropsInALiveWorld(GameTestHelper helper) {
+        DragonBaseEntity dragon = armored(helper, IafEntities.ICE_DRAGON.get(), 60, true);
+        List<ItemStack> armor = worn(dragon);
+        dragon.hurt(helper.getLevel().damageSources().generic(), 1.0E7F);
+        helper.runAfterDelay(20, () -> {
+            helper.assertTrue(!dragon.isRemoved(), "the corpse is gone");
+            assertDropped(helper, armor, dragon, "an ice dragon");
+            dragon.discard();
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY)
+    public static void wildDragonsKeepTheirArmor(GameTestHelper helper) {
+        DragonBaseEntity dragon = armored(helper, IafEntities.FIRE_DRAGON.get(), 60, false);
+        dragon.hurt(helper.getLevel().damageSources().generic(), 1.0E7F);
+        tick(dragon, 5);
+        helper.assertTrue(collectArmor(dragon).isEmpty() && worn(dragon).size() == 4, "a wild dragon dropped armor");
+        dragon.discard();
+        helper.succeed();
+    }
+
+    /** Off leaves the armor on the corpse; a corpse saved like that, as before 0.2.0, gives it up once it's loaded. */
+    @GameTest(template = EMPTY)
+    public static void oldCorpsesGiveUpTheirArmor(GameTestHelper helper) {
+        DragonBaseEntity dragon = armored(helper, IafEntities.ICE_DRAGON.get(), 60, true);
+        List<ItemStack> armor = worn(dragon);
+        with(Config.DROP_ARMOR_ON_DEATH, false, () -> {
+            dragon.hurt(helper.getLevel().damageSources().generic(), 1.0E7F);
+            tick(dragon, 5);
+            helper.assertTrue(collectArmor(dragon).isEmpty() && worn(dragon).size() == 4, "armor dropped with the config off");
+        });
+        CompoundTag tag = dragon.saveWithoutId(new CompoundTag());
+        dragon.discard();
+        DragonBaseEntity corpse = IafEntities.ICE_DRAGON.get().create(helper.getLevel());
+        corpse.load(tag);
+        helper.getLevel().addFreshEntity(corpse);
+        tick(corpse, 5);
+        assertDropped(helper, armor, corpse, "an old corpse");
+        corpse.discard();
         helper.succeed();
     }
 }

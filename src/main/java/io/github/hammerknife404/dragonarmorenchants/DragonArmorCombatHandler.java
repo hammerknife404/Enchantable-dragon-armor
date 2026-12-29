@@ -46,9 +46,6 @@ public final class DragonArmorCombatHandler {
             TagKey.create(Registries.DAMAGE_TYPE, DragonArmorEnchants.id("no_thorns"));
     public static final ResourceLocation SWIM_SPEED = DragonArmorEnchants.id("depth_strider_swim_speed");
 
-    private static final EquipmentSlot[] ARMOR_SLOTS =
-            {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-
     private DragonArmorCombatHandler() {}
 
     /** Vanilla asks here for a stack's levels in play: hide what the config turns off, and Thorns, which is ours. */
@@ -73,7 +70,7 @@ public final class DragonArmorCombatHandler {
 
         Settings settings = Config.rules(false);
         Holder<Enchantment> thorns = level.registryAccess().holderOrThrow(DragonArmorMatcher.key(Ench.THORNS));
-        for (EquipmentSlot slot : ARMOR_SLOTS) {
+        for (EquipmentSlot slot : DragonArmorDropHandler.ARMOR_SLOTS) {
             ItemStack stack = dragon.getItemBySlot(slot);
             Piece piece = DragonArmorMatcher.pieceOf(stack);
             if (piece == null || !settings.allows(piece, Ench.THORNS)) continue;

@@ -14,11 +14,13 @@ books at an anvil. NeoForge 1.21.1; needs Ice and Fire CE 2.2.3 and nothing else
 - There's no prior-work penalty and upgrades pay only the difference, so the order never matters. Renaming with a book is free.
 - One piece at a time: a stack of armor is refused.
 - Thorns does half of vanilla's damage, to whatever lands a blow. Magic, projectiles, explosions and breath don't set it off.
+- A tamed dragon drops its armor when it dies, where Ice and Fire deletes it with the corpse. Corpses still wearing
+  theirs drop it too. Wild dragons keep it.
 
 ## Settings
 
 `config/dragonarmorenchants-server.toml`, or the Config button in the mods list: a switch for each enchantment, Thorns'
-damage and pieces, and the costs (overall, a discount for copper, iron, silver and gold, and one for the specialized Protections).
+damage and pieces, whether armor drops on death, and the costs (overall, a discount for copper, iron, silver and gold, and one for the specialized Protections).
 
 Tags for packs: `dragonarmorenchants:dragon_armor_head` / `_neck` / `_body` / `_tail` and `discounted_metals` (items), and
 `no_thorns` (damage types).
