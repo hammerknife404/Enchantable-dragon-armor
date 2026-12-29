@@ -70,7 +70,7 @@ public final class DragonArmorCombatHandler {
 
         Settings settings = Config.rules(false);
         Holder<Enchantment> thorns = level.registryAccess().holderOrThrow(DragonArmorMatcher.key(Ench.THORNS));
-        for (EquipmentSlot slot : DragonArmorDropHandler.ARMOR_SLOTS) {
+        for (EquipmentSlot slot : DragonArmorHarvestHandler.ARMOR_SLOTS) {
             ItemStack stack = dragon.getItemBySlot(slot);
             Piece piece = DragonArmorMatcher.pieceOf(stack);
             if (piece == null || !settings.allows(piece, Ench.THORNS)) continue;

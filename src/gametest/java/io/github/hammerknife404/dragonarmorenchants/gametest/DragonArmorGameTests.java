@@ -1,6 +1,7 @@
 package io.github.hammerknife404.dragonarmorenchants.gametest;
 
 import com.iafenvoy.iceandfire.entity.DragonBaseEntity;
+import com.iafenvoy.iceandfire.entity.DragonPartEntity;
 import com.iafenvoy.iceandfire.item.DragonArmorItem;
 import com.iafenvoy.iceandfire.registry.IafDamageTypes;
 import com.iafenvoy.iceandfire.registry.IafEntities;
@@ -13,6 +14,7 @@ import io.github.hammerknife404.dragonarmorenchants.EnchantRules.Piece;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -23,8 +25,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageSources;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -46,7 +50,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -460,25 +463,31 @@ public final class DragonArmorGameTests {
         helper.succeed();
     }
 
-    // --- armor on death ---
+    // --- armor from corpses ---
 
-    /** A dragon in enchanted, named armor, 60 days old unless told otherwise. */
-    private static DragonBaseEntity armored(GameTestHelper helper, EntityType<?> type, int age, boolean tame) {
+    /** A dragon in enchanted, named armor; wild if it has no owner. */
+    private static DragonBaseEntity armored(GameTestHelper helper, EntityType<?> type, int age, Player owner) {
         DragonBaseEntity dragon = (DragonBaseEntity) helper.spawn(type, CENTER);
         dragon.setNoAi(true);
         dragon.setAgeInDays(age);
-        if (tame) dragon.tame(helper.makeMockPlayer(GameType.SURVIVAL));
+        if (owner != null) dragon.tame(owner);
         wearSet(helper, dragon, lvl(Enchantments.PROTECTION, 4), lvl(Enchantments.THORNS, 3));
         for (EquipmentSlot slot : SLOTS)
             dragon.getItemBySlot(slot).set(DataComponents.CUSTOM_NAME, Component.literal("Old " + slot.getName()));
         return dragon;
     }
 
+    private static void kill(GameTestHelper helper, DragonBaseEntity dragon) {
+        dragon.hurt(helper.getLevel().damageSources().generic(), 1.0E7F);
+        for (int i = 0; i < 3 && !dragon.isRemoved(); i++) dragon.tick();
+        helper.assertTrue(dragon.isModelDead(), "the dragon survived");
+    }
+
     private static List<ItemStack> worn(DragonBaseEntity dragon) {
         return Arrays.stream(SLOTS).map(slot -> dragon.getItemBySlot(slot).copy()).filter(stack -> !stack.isEmpty()).toList();
     }
 
-    /** The dragon armor lying around; it's picked up, for the next dragon. */
+    /** The dragon armor lying around; it's picked up. */
     private static List<ItemStack> collectArmor(DragonBaseEntity dragon) {
         List<ItemStack> found = new ArrayList<>();
         for (ItemEntity item : dragon.level().getEntitiesOfClass(ItemEntity.class, new AABB(dragon.position(), dragon.position()).inflate(6)))
@@ -489,92 +498,118 @@ public final class DragonArmorGameTests {
         return found;
     }
 
-    /** Runs a dragon's own ticks, with the event after each, as the level does. */
-    private static void tick(DragonBaseEntity dragon, int ticks) {
-        for (int i = 0; i < ticks && !dragon.isRemoved(); i++) {
-            dragon.tick();
-            EventHooks.fireEntityTickPost(dragon);
-        }
-    }
-
-    private static void assertDropped(GameTestHelper helper, List<ItemStack> expected, DragonBaseEntity dragon, String what) {
-        List<ItemStack> dropped = collectArmor(dragon);
-        helper.assertTrue(dropped.size() == expected.size(), what + " dropped " + dropped.size() + " pieces, not " + expected.size());
+    private static void assertSame(GameTestHelper helper, List<ItemStack> expected, List<ItemStack> dropped, String what) {
+        helper.assertTrue(dropped.size() == expected.size(), what + " gave " + dropped.size() + " pieces, not " + expected.size());
         for (ItemStack stack : expected)
-            helper.assertTrue(dropped.stream().anyMatch(drop -> ItemStack.matches(drop, stack)), what + " didn't drop " + stack + " as it was");
-        helper.assertTrue(worn(dragon).isEmpty(), what + "'s corpse still wears armor");
+            helper.assertTrue(dropped.stream().anyMatch(drop -> ItemStack.matches(drop, stack)), what + " didn't give " + stack + " as it was");
     }
 
-    /** Every kind of dragon in the game (an addon's too, when one is loaded), whatever kills it. */
+    /** Every kind of dragon in the game (an addon's too, when one is loaded): a piece a click, on its body or a part of it. */
     @GameTest(template = EMPTY)
-    public static void tamedDragonsDropTheirArmor(GameTestHelper helper) {
-        DamageSources sources = helper.getLevel().damageSources();
-        // A player's kill of a grown dragon can also drop a piece vanilla's way: still one of each.
-        List<DamageSource> causes = List.of(sources.generic(), sources.playerAttack(helper.makeMockPlayer(GameType.SURVIVAL)));
+    public static void ownersHarvestArmor(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
         List<String> checked = new ArrayList<>();
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
             if (!(type.create(helper.getLevel()) instanceof DragonBaseEntity)) continue;
-            checked.add(EntityType.getKey(type).toString());
-            for (int age : new int[] {1, 60, 110})
-                for (DamageSource cause : causes) {
-                    String what = EntityType.getKey(type) + ", " + age + " days, " + cause.getMsgId();
-                    DragonBaseEntity dragon = armored(helper, type, age, true);
-                    List<ItemStack> armor = worn(dragon);
-                    tick(dragon, 2);
-                    helper.assertTrue(collectArmor(dragon).isEmpty(), what + " dropped armor alive");
-                    dragon.hurt(cause, 1.0E7F);
-                    helper.assertTrue(dragon.isDeadOrDying(), what + " survived");
-                    tick(dragon, 5);
-                    assertDropped(helper, armor, dragon, what);
-                    dragon.discard();
+            String what = EntityType.getKey(type).toString();
+            checked.add(what);
+            for (int age : new int[] {30, 110}) {
+                DragonBaseEntity dragon = armored(helper, type, age, owner);
+                List<ItemStack> armor = worn(dragon);
+                kill(helper, dragon);
+                helper.assertTrue(collectArmor(dragon).isEmpty() && worn(dragon).size() == 4, what + " lost armor before the harvest");
+
+                // Not a harvest, so no armor.
+                owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+                owner.interactOn(dragon, InteractionHand.MAIN_HAND);
+                owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                helper.assertTrue(collectArmor(dragon).isEmpty(), what + " gave armor to a stick");
+
+                List<ItemStack> dropped = new ArrayList<>();
+                for (int click = 1; click <= 4; click++) {
+                    Entity target = click % 2 == 0 ? dragon : new DragonPartEntity(dragon, 0, 0, 0, 1, 1, 1);
+                    int stage = dragon.getDeathStage();
+                    owner.interactOn(target, InteractionHand.MAIN_HAND);
+                    helper.assertTrue(dragon.getDeathStage() == stage + 1, what + " wasn't harvested by click " + click);
+                    dropped.addAll(collectArmor(dragon));
+                    helper.assertTrue(dropped.size() == click, what + " gave " + dropped.size() + " pieces in " + click + " clicks");
                 }
+                assertSame(helper, armor, dropped, what);
+                for (int i = 0; i < 40 && !dragon.isRemoved(); i++) {
+                    owner.interactOn(dragon, InteractionHand.MAIN_HAND);
+                    if (!dragon.isRemoved()) dragon.tick();
+                }
+                helper.assertTrue(dragon.isRemoved(), what + "'s corpse outlasted the harvest");
+                helper.assertTrue(collectArmor(dragon).isEmpty(), what + " gave armor twice");
+            }
         }
         helper.assertTrue(checked.size() >= 3, "only found " + checked);
-        System.out.println("[gametest] armor drops checked on " + checked);
+        System.out.println("[gametest] armor harvested from " + checked);
         helper.succeed();
     }
 
-    /** Through the level's own ticks, not the test's. */
+    /** Someone else's clicks take none, but what the corpse still wears at the end drops. */
     @GameTest(template = EMPTY)
-    public static void armorDropsInALiveWorld(GameTestHelper helper) {
-        DragonBaseEntity dragon = armored(helper, IafEntities.ICE_DRAGON.get(), 60, true);
+    public static void armorOutlastsTheCorpse(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player other = helper.makeMockPlayer(GameType.SURVIVAL);
+        other.setUUID(UUID.randomUUID());
+        DragonBaseEntity dragon = armored(helper, IafEntities.ICE_DRAGON.get(), 60, owner);
         List<ItemStack> armor = worn(dragon);
-        dragon.hurt(helper.getLevel().damageSources().generic(), 1.0E7F);
-        helper.runAfterDelay(20, () -> {
-            helper.assertTrue(!dragon.isRemoved(), "the corpse is gone");
-            assertDropped(helper, armor, dragon, "an ice dragon");
-            dragon.discard();
-            helper.succeed();
-        });
-    }
+        kill(helper, dragon);
+        for (int i = 0; i < 40 && !dragon.isRemoved(); i++) {
+            helper.assertTrue(collectArmor(dragon).isEmpty() && worn(dragon).size() == 4, "someone else's click took armor");
+            other.interactOn(dragon, InteractionHand.MAIN_HAND);
+            if (!dragon.isRemoved()) dragon.tick();
+        }
+        helper.assertTrue(dragon.isRemoved(), "the corpse outlasted the harvest");
+        assertSame(helper, armor, collectArmor(dragon), "a corpse someone else harvested");
 
-    @GameTest(template = EMPTY)
-    public static void wildDragonsKeepTheirArmor(GameTestHelper helper) {
-        DragonBaseEntity dragon = armored(helper, IafEntities.FIRE_DRAGON.get(), 60, false);
-        dragon.hurt(helper.getLevel().damageSources().generic(), 1.0E7F);
-        tick(dragon, 5);
-        helper.assertTrue(collectArmor(dragon).isEmpty() && worn(dragon).size() == 4, "a wild dragon dropped armor");
-        dragon.discard();
+        DragonBaseEntity hatchling = armored(helper, IafEntities.ICE_DRAGON.get(), 1, owner);
+        kill(helper, hatchling);
+        helper.assertTrue(hatchling.isRemoved(), "a hatchling left a corpse");
+        assertSame(helper, armor, collectArmor(hatchling), "a hatchling");
+
+        DragonBaseEntity unloaded = armored(helper, IafEntities.ICE_DRAGON.get(), 60, owner);
+        kill(helper, unloaded);
+        unloaded.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        helper.assertTrue(collectArmor(unloaded).isEmpty() && worn(unloaded).size() == 4, "a corpse dropped its armor as its chunk unloaded");
+
+        DragonBaseEntity alive = armored(helper, IafEntities.ICE_DRAGON.get(), 60, owner);
+        alive.discard();
+        helper.assertTrue(collectArmor(alive).isEmpty(), "a living dragon dropped its armor as it left");
         helper.succeed();
     }
 
-    /** Off leaves the armor on the corpse; a corpse saved like that, as before 0.2.0, gives it up once it's loaded. */
+    @GameTest(template = EMPTY)
+    public static void wildDragonsGiveNoArmor(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        DragonBaseEntity dragon = armored(helper, IafEntities.FIRE_DRAGON.get(), 60, null);
+        kill(helper, dragon);
+        player.interactOn(dragon, InteractionHand.MAIN_HAND);
+        dragon.discard();
+        helper.assertTrue(collectArmor(dragon).isEmpty(), "a wild dragon gave armor");
+        helper.succeed();
+    }
+
+    /** Nothing while the config is off; a corpse saved with its armor, as before 0.2.0, gives it up once it's back on. */
     @GameTest(template = EMPTY)
     public static void oldCorpsesGiveUpTheirArmor(GameTestHelper helper) {
-        DragonBaseEntity dragon = armored(helper, IafEntities.ICE_DRAGON.get(), 60, true);
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        DragonBaseEntity dragon = armored(helper, IafEntities.ICE_DRAGON.get(), 60, owner);
         List<ItemStack> armor = worn(dragon);
-        with(Config.DROP_ARMOR_ON_DEATH, false, () -> {
-            dragon.hurt(helper.getLevel().damageSources().generic(), 1.0E7F);
-            tick(dragon, 5);
-            helper.assertTrue(collectArmor(dragon).isEmpty() && worn(dragon).size() == 4, "armor dropped with the config off");
-        });
+        kill(helper, dragon);
         CompoundTag tag = dragon.saveWithoutId(new CompoundTag());
-        dragon.discard();
+        with(Config.HARVEST_ARMOR, false, () -> {
+            owner.interactOn(dragon, InteractionHand.MAIN_HAND);
+            dragon.discard();
+            helper.assertTrue(collectArmor(dragon).isEmpty(), "gave armor with the config off");
+        });
         DragonBaseEntity corpse = IafEntities.ICE_DRAGON.get().create(helper.getLevel());
         corpse.load(tag);
         helper.getLevel().addFreshEntity(corpse);
-        tick(corpse, 5);
-        assertDropped(helper, armor, corpse, "an old corpse");
+        for (int i = 0; i < 4; i++) owner.interactOn(corpse, InteractionHand.MAIN_HAND);
+        assertSame(helper, armor, collectArmor(corpse), "an old corpse");
         corpse.discard();
         helper.succeed();
     }

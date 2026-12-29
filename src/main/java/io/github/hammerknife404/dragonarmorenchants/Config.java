@@ -18,7 +18,7 @@ public final class Config {
     public static final ModConfigSpec.EnumValue<ThornsSlots> THORNS_SLOTS;
     public static final ModConfigSpec.DoubleValue GLOBAL_XP_COST_MULTIPLIER;
     public static final ModConfigSpec.BooleanValue METAL_TIER_DISCOUNT_ENABLED;
-    public static final ModConfigSpec.BooleanValue DROP_ARMOR_ON_DEATH;
+    public static final ModConfigSpec.BooleanValue HARVEST_ARMOR;
     public static final ModConfigSpec.IntValue SPECIALIZED_PROTECTION_DISCOUNT;
     public static final Map<Ench, ModConfigSpec.BooleanValue> ENABLED = new EnumMap<>(Ench.class);
 
@@ -49,10 +49,10 @@ public final class Config {
                 .translation(tr("specialized_protection_discount"))
                 .defineInRange("specialized_protection_discount", 0, 0, 4);
 
-        DROP_ARMOR_ON_DEATH = b
-                .comment("Tamed dragons drop their armor when they die. Off, it's lost with the corpse, as Ice and Fire has it.")
-                .translation(tr("drop_armor_on_death"))
-                .define("drop_armor_on_death", true);
+        HARVEST_ARMOR = b
+                .comment("Harvesting your dragon's corpse gives its armor back. Off, it's lost with the corpse, as Ice and Fire has it.")
+                .translation(tr("harvest_armor"))
+                .define("harvest_armor", true);
 
         b.comment("Which enchantments dragon armor takes. One that's off can't be added, and does nothing on armor",
                         "that already has it (Respiration and Depth Strider: once the armor is next put on).")
