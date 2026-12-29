@@ -34,6 +34,12 @@ jobs:
         env:
           BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Run the in-game tests
+        run: ./gradlew runGameTestServer --stacktrace
+        timeout-minutes: 10
+        env:
+          BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
       - name: Show built jar
         run: ls -l build/libs
 

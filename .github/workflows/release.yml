@@ -97,6 +97,12 @@ jobs:
         env:
           RELEASE: 'true'
 
+      - name: Run the in-game tests
+        run: ./gradlew runGameTestServer --stacktrace
+        timeout-minutes: 10
+        env:
+          RELEASE: 'true'
+
       - name: Show built jar
         run: ls -l build/libs
 
