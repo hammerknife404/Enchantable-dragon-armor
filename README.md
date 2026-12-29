@@ -15,7 +15,7 @@ books at an anvil. NeoForge 1.21.1; needs Ice and Fire CE 2.2.3 and nothing else
 - One piece at a time: a stack of armor is refused.
 - Thorns does half of vanilla's damage, to whatever lands a blow. Magic, projectiles, explosions and breath don't set it off.
 - Harvesting your tamed dragon's corpse gives its armor back, a piece a click, where Ice and Fire deletes it with the
-  corpse. If the corpse goes any other way, what's left on it drops. Wild dragons give none.
+  corpse. If the corpse goes any other way, or the dragon is removed by `/kill`, what's left on it drops. Wild dragons give none.
 
 ## Settings
 

@@ -581,6 +581,37 @@ public final class DragonArmorGameTests {
         helper.succeed();
     }
 
+    /** Ice and Fire's {@code /kill} removes a dragon without a death. A dragon horn keeps the armor, so none may drop. */
+    @GameTest(template = EMPTY)
+    public static void killedOrStoredAlive(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            if (!(type.create(helper.getLevel()) instanceof DragonBaseEntity)) continue;
+            String what = EntityType.getKey(type).toString();
+            DragonBaseEntity killed = armored(helper, type, 60, owner);
+            List<ItemStack> armor = worn(killed);
+            killed.kill();
+            helper.assertTrue(killed.isRemoved(), what + " survived /kill");
+            assertSame(helper, armor, collectArmor(killed), what + " under /kill");
+
+            DragonBaseEntity corpse = armored(helper, type, 60, owner);
+            kill(helper, corpse);
+            corpse.kill();
+            assertSame(helper, armor, collectArmor(corpse), what + "'s corpse under /kill");
+
+            DragonBaseEntity wild = armored(helper, type, 60, null);
+            wild.kill();
+            helper.assertTrue(collectArmor(wild).isEmpty(), "a wild " + what + " gave armor under /kill");
+        }
+
+        DragonBaseEntity stored = armored(helper, IafEntities.ICE_DRAGON.get(), 60, owner);
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(IafItems.DRAGON_HORN.get()));
+        owner.getMainHandItem().interactLivingEntity(owner, stored, InteractionHand.MAIN_HAND);
+        if (!stored.isRemoved()) stored.discard();
+        helper.assertTrue(collectArmor(stored).isEmpty(), "a stored dragon dropped its armor too");
+        helper.succeed();
+    }
+
     @GameTest(template = EMPTY)
     public static void wildDragonsGiveNoArmor(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);

@@ -30,25 +30,31 @@ public final class DragonArmorHarvestHandler {
         Player player = event.getEntity();
         // A click usually lands on one of the dragon's body parts, which hands it on.
         Entity target = event.getTarget() instanceof PartEntity<?> part ? part.getParent() : event.getTarget();
-        if (!(target instanceof DragonBaseEntity dragon) || !givesArmor(dragon) || !player.getUUID().equals(dragon.getOwnerUUID())) return;
+        if (!(target instanceof DragonBaseEntity dragon) || !givesArmor(dragon) || !dragon.isModelDead()
+                || !player.getUUID().equals(dragon.getOwnerUUID())) return;
         // What Ice and Fire harvests with: an empty main hand.
         if (event.getHand() != InteractionHand.MAIN_HAND || !player.getMainHandItem().isEmpty() || !player.mayBuild()) return;
         for (EquipmentSlot slot : ARMOR_SLOTS)
             if (drop(dragon, slot)) return;
     }
 
-    /** However the corpse goes (someone else harvests it, or the dragon was too young to leave one), the rest drops. */
+    /**
+     * However the corpse goes (someone else harvests it, or the dragon was too young to leave one), the rest drops. So does
+     * a living dragon's armor when it's killed without dying, as Ice and Fire's {@code /kill} and gorgons do it.
+     */
     @SubscribeEvent
-    public static void onCorpseGone(EntityLeaveLevelEvent event) {
+    public static void onGone(EntityLeaveLevelEvent event) {
         if (!(event.getEntity() instanceof DragonBaseEntity dragon) || !givesArmor(dragon)) return;
         // Not when its chunk unloads.
         Entity.RemovalReason reason = dragon.getRemovalReason();
         if (reason == null || !reason.shouldDestroy()) return;
+        // Discarded alive, it's still wearing its armor somewhere else: a dragon horn stores it that way.
+        if (!dragon.isModelDead() && reason != Entity.RemovalReason.KILLED) return;
         for (EquipmentSlot slot : ARMOR_SLOTS) drop(dragon, slot);
     }
 
     private static boolean givesArmor(DragonBaseEntity dragon) {
-        return !dragon.level().isClientSide && dragon.isModelDead() && dragon.isTame() && Config.HARVEST_ARMOR.get();
+        return !dragon.level().isClientSide && dragon.isTame() && Config.HARVEST_ARMOR.get();
     }
 
     private static boolean drop(DragonBaseEntity dragon, EquipmentSlot slot) {
