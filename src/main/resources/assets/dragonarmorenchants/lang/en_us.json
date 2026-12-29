@@ -12,6 +12,8 @@
   "dragonarmorenchants.configuration.metal_tier_discount_enabled.tooltip": "Copper, iron, silver and gold armor costs 0.75x: about 29 levels for a full piece.",
   "dragonarmorenchants.configuration.specialized_protection_discount": "Specialized Protection Discount",
   "dragonarmorenchants.configuration.specialized_protection_discount.tooltip": "Levels off each rank of Fire, Blast and Projectile Protection. A rank never goes below 1.",
+  "dragonarmorenchants.configuration.harvest_armor": "Harvest Armor",
+  "dragonarmorenchants.configuration.harvest_armor.tooltip": "Harvesting your dragon's corpse gives its armor back. Off, it's lost with the corpse, as Ice and Fire has it.",
   "dragonarmorenchants.configuration.enabled_enchantments": "Enchantments",
   "dragonarmorenchants.configuration.enabled_enchantments.tooltip": "Which enchantments dragon armor takes. One that's off can't be added, and does nothing on armor that already has it.",
   "dragonarmorenchants.configuration.enabled_enchantments.button": "Edit"

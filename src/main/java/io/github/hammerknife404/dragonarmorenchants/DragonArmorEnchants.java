@@ -14,6 +14,7 @@ public final class DragonArmorEnchants {
         container.registerConfig(ModConfig.Type.SERVER, Config.SPEC);
         NeoForge.EVENT_BUS.register(DragonArmorAnvilHandler.class);
         NeoForge.EVENT_BUS.register(DragonArmorCombatHandler.class);
+        NeoForge.EVENT_BUS.register(DragonArmorHarvestHandler.class);
     }
 
     public static ResourceLocation id(String path) {
